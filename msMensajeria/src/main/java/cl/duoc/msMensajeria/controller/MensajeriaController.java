@@ -9,7 +9,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -25,6 +27,11 @@ public class MensajeriaController {
     public MensajeriaController(MensajeriaService service) {
         this.service = service;
     }
+
+    public record RespuestaRequest(
+        @NotBlank(message = "La respuesta es obligatoria")
+        String respuesta
+    ) {}
 
     @Operation(
         summary = "Listar todos los mensajes",
@@ -51,22 +58,48 @@ public class MensajeriaController {
     }
 
     @Operation(
-        summary = "Marcar mensaje como VISTO",
-        description = "Actualiza el estado del mensaje a VISTO cuando el administrador lo abre en el panel."
+        summary = "Responder mensaje y marcar como VISTO",
+        description = "Registra la respuesta del administrador al mensaje y actualiza su estado de PENDIENTE a VISTO."
+    )
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Respuesta registrada y estado actualizado a VISTO"),
+        @ApiResponse(responseCode = "400", description = "La respuesta está vacía o es inválida", content = @Content),
+        @ApiResponse(responseCode = "404", description = "Mensaje no encontrado con el ID indicado", content = @Content)
+    })
+    @PutMapping("/{id}/responder")
+    public ResponseEntity<?> responderMensaje(
+            @Parameter(description = "ID del mensaje a responder", example = "1")
+            @PathVariable Long id,
+            @Valid @RequestBody RespuestaRequest body) {
+        try {
+            return service.responderYMarcarVisto(id, body.respuesta())
+                    .<ResponseEntity<?>>map(ResponseEntity::ok)
+                    .orElseGet(() -> ResponseEntity.notFound().build());
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+    }
+
+    @Operation(
+        summary = "Marcar mensaje como VISTO (requiere respuesta previa)",
+        description = "Actualiza el estado a VISTO solo si el mensaje ya cuenta con una respuesta registrada."
     )
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Estado actualizado a VISTO"),
+        @ApiResponse(responseCode = "400", description = "El mensaje aún no tiene respuesta registrada", content = @Content),
         @ApiResponse(responseCode = "404", description = "Mensaje no encontrado con el ID indicado", content = @Content)
     })
     @PutMapping("/{id}/visto")
-    public ResponseEntity<Mensajeria> marcarVisto(
+    public ResponseEntity<?> marcarVisto(
             @Parameter(description = "ID del mensaje a actualizar", example = "1")
             @PathVariable Long id) {
-        Mensajeria actualizado = service.marcarVisto(id);
-        if (actualizado != null) {
-            return ResponseEntity.ok(actualizado);
+        try {
+            return service.marcarVisto(id)
+                    .<ResponseEntity<?>>map(ResponseEntity::ok)
+                    .orElseGet(() -> ResponseEntity.notFound().build());
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
         }
-        return ResponseEntity.notFound().build();
     }
 
     @Operation(
