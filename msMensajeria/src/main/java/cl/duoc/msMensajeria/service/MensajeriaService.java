@@ -1,43 +1,61 @@
 package cl.duoc.msMensajeria.service;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import cl.duoc.msMensajeria.model.Mensajeria;
 import cl.duoc.msMensajeria.repository.MensajeriaRepository;
 
-
-// indica que contiene logica de negocio
-@Service 
+@Service
 public class MensajeriaService {
+
     private final MensajeriaRepository repository;
 
-    // Spring inyecta el repositorio mendiante constructor
     public MensajeriaService(MensajeriaRepository repository) {
         this.repository = repository;
     }
 
-
     // Guarda nuevo contacto
-    public Mensajeria guardar(Mensajeria contacto){
-        // Asegura que se cree un registro nuevo
+    public Mensajeria guardar(Mensajeria contacto) {
         contacto.setId(null);
-        // Todo contacto nuevo comienza como pendiente
         contacto.setEstado("PENDIENTE");
-        // La fecha se asigna desde el @PrePersist del modelo
+        contacto.setRespuesta(null);
+        contacto.setFechaRespuesta(null);
         return repository.save(contacto);
     }
 
-    // Consulta todos los contactos alamacendos
+    // Consulta todos los contactos almacenados
     public List<Mensajeria> listar() {
         return repository.findAll();
     }
 
-    // Actualizar estado a VISTO (para panel admin)
-    public Mensajeria marcarVisto(Long id) {
+    // Responde al mensaje y actualiza el estado a VISTO
+    public Optional<Mensajeria> responderYMarcarVisto(Long id, String respuestaTexto) {
+        if (respuestaTexto == null || respuestaTexto.trim().isEmpty()) {
+            throw new IllegalArgumentException("Debe ingresar una respuesta antes de marcar el mensaje como VISTO.");
+        }
+
         return repository.findById(id).map(msg -> {
+            msg.setRespuesta(respuestaTexto.trim());
+            msg.setFechaRespuesta(LocalDateTime.now());
             msg.setEstado("VISTO");
             return repository.save(msg);
-        }).orElse(null);
+        });
+    }
+
+    // Bloquea marcar como VISTO directamente si no existe respuesta previa
+    public Optional<Mensajeria> marcarVisto(Long id) {
+        return repository.findById(id).map(msg -> {
+            if (msg.getRespuesta() == null || msg.getRespuesta().trim().isEmpty()) {
+                throw new IllegalStateException("No se puede marcar como VISTO un mensaje sin respuesta del administrador.");
+            }
+            if (msg.getFechaRespuesta() == null) {
+                msg.setFechaRespuesta(LocalDateTime.now());
+            }
+            msg.setEstado("VISTO");
+            return repository.save(msg);
+        });
     }
 
     // Eliminar mensaje por ID
@@ -48,6 +66,4 @@ public class MensajeriaService {
         }
         return false;
     }
-
-
 }

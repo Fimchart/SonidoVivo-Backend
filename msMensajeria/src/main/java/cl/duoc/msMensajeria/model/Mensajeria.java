@@ -38,6 +38,14 @@ public class Mensajeria {
     @Column(name = "estado", nullable = false, length = 20)
     private String estado = "PENDIENTE";
 
+    // RESPUESTA DEL ADMINISTRADOR (REQUERIDA PARA PASAR A VISTO)
+    @Column(name = "respuesta", columnDefinition = "TEXT")
+    private String respuesta;
+
+    // FECHA EN QUE EL ADMINISTRADOR RESPONDIÓ
+    @Column(name = "fecha_respuesta")
+    private LocalDateTime fechaRespuesta;
+
     // VINCULA EL ATRIBUTO JAVA CON LA COLUMNA FECHA_CREACION DE MYSQL
     @Column(name = "fecha_creacion", nullable = false, updatable = false)
     private LocalDateTime fechaCreacion;
@@ -46,5 +54,8 @@ public class Mensajeria {
     @PrePersist
     protected void asignarFechaCreacion() {
         this.fechaCreacion = LocalDateTime.now();
+        if (this.estado == null || this.estado.isBlank()) {
+            this.estado = "PENDIENTE";
+        }
     }
 }
